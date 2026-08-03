@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# gh-org-prs — list all open pull requests in a GitHub org, grouped by repo.
+#
+# Usage: gh-org-prs [-t] [-D] [ORG]
+#   ORG  organization login (default: The-Holding-Company)
+#   -t   force TSV output even on a terminal
+#   -D   exclude draft PRs
+# Output (piped or -t): REPO<TAB>NUMBER<TAB>AUTHOR<TAB>TITLE<TAB>URL
+set -euo pipefail
+
+usage() { sed -n '2,8{s/^# \{0,1\}//p;}' "$0"; exit "${1:-0}"; }
+
+tsv=0 drafts=1
+while getopts ":tDh" opt; do
+  case "$opt" in
+    t) tsv=1 ;;
+    D) drafts=0 ;;
+    h) usage ;;
+    *) usage 64 >&2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+org="${1:-The-Holding-Company}"
+[ -t 1 ] || tsv=1
+
+# One paginated GraphQL call; caps at 100 open PRs per repo (plenty in practice).
+# shellcheck disable=SC2016  # $vars below are GraphQL variables, not shell
+fetch() {
+  gh api graphql --paginate -f org="$org" -f query='
+    query($org: String!, $endCursor: String) {
+      organization(login: $org) {
+        repositories(first: 100, after: $endCursor, orderBy: {field: NAME, direction: ASC}) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            name
+            pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
+              nodes { number title url isDraft author { login } }
+            }
+          }
+        }
+      }
+    }'
+}
+
+rows() {
+  jq -r --argjson drafts "$drafts" '
+    .data.organization.repositories.nodes[]
+    | .name as $repo
+    | .pullRequests.nodes[]
+    | select($drafts == 1 or .isDraft == false)
+    | [$repo, .number, (.author.login // "-"),
+       (if .isDraft then "[draft] " else "" end) + .title, .url]
+    | @tsv'
+}
+
+if [ "$tsv" -eq 1 ]; then
+  fetch | rows
+else
+  fetch | rows | awk -F'\t' '
+    $1 != repo { if (repo != "") print ""; repo = $1; print repo }
+    { printf "  #%-5s %s  @%s\n         %s\n", $2, $4, $3, $5 }'
+fi

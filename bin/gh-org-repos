@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# gh-org-repos — list repositories in a GitHub org, one name per line.
+#
+# Usage: gh-org-repos [-l] [ORG]
+#   ORG  organization login (default: The-Holding-Company)
+#   -l   long output: NAME<TAB>VISIBILITY<TAB>PUSHED_AT
+set -euo pipefail
+
+usage() { sed -n '2,6{s/^# \{0,1\}//p;}' "$0"; exit "${1:-0}"; }
+
+long=0
+while getopts ":lh" opt; do
+  case "$opt" in
+    l) long=1 ;;
+    h) usage ;;
+    *) usage 64 >&2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+org="${1:-The-Holding-Company}"
+
+if [ "$long" -eq 1 ]; then
+  gh repo list "$org" --limit 1000 --json name,visibility,pushedAt \
+    --jq 'sort_by(.name)[] | [.name, (.visibility | ascii_downcase), .pushedAt] | @tsv'
+else
+  gh repo list "$org" --limit 1000 --json name --jq 'sort_by(.name)[].name'
+fi
