@@ -26,6 +26,8 @@ bash script you can read in under a minute.
 - `gh` CLI (authenticated: `gh auth login`)
 - `jq`
 - bash 3.2+ (macOS stock bash works)
+- for `cdmsg-gen`: `curl` plus either a local [ollama](https://ollama.com)
+  with a generative model pulled, or the `claude` CLI
 
 ## Install
 
@@ -42,6 +44,7 @@ Or just add `bin/` to your `PATH`.
 |------|----------------|----------------|
 | `gh-org-prs [ORG]` | list all open PRs in an org, grouped by repo (default org: `The-Holding-Company`; `-D` skips drafts; `-t` forces TSV) | terminal: grouped by repo with URLs; piped or `-t`: `REPO  NUMBER  AUTHOR  TITLE  URL` |
 | `gh-org-repos [ORG]` | list repos in an org | one name per line (`-l`: `NAME  VISIBILITY  PUSHED_AT`) |
+| `cdmsg-gen [PATH]` | drop a `.cdmsg` (git remote URL + LLM-written two-sentence description of the code) into each subdirectory that lacks one (`-f` regenerate, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|skip-exists\|skip-not-git\|failed-summary` |
 
 ## Examples
 
@@ -63,6 +66,15 @@ gh-org-prs | cut -f5
 
 # Repos with no push in the last year, roughly
 gh-org-repos -l | awk -F'\t' -v y="$(date -v-1y +%Y-%m-%d 2>/dev/null || date -d '1 year ago' +%Y-%m-%d)" '$3 < y'
+
+# Annotate every repo checkout under ~/github with a .cdmsg
+cdmsg-gen ~/github
+
+# Same, with a specific ollama model, previewing first
+CDMSG_MODEL=gemma4:31b cdmsg-gen -n ~/github
+
+# zsh: print the message whenever you cd into an annotated directory
+chpwd() { [ -f .cdmsg ] && cat .cdmsg; }
 ```
 
 ## Notes
@@ -70,3 +82,13 @@ gh-org-repos -l | awk -F'\t' -v y="$(date -v-1y +%Y-%m-%d 2>/dev/null || date -d
 - `gh-org-prs` uses a single paginated GraphQL query (one round-trip per 100
   repos) rather than per-repo REST calls, so it stays fast on large orgs.
 - Caps at 100 open PRs per repo; a repo exceeding that prints its first 100.
+- `cdmsg-gen` writes `.cdmsg` as: blank line, git remote URL, blank line,
+  one-to-two sentence description. The description is generated from a
+  bounded sample of the repo's own code (file listing, manifests, source
+  heads) — the README is passed only as background and the model is told
+  not to copy it. Backend `auto` prefers the smallest local generative
+  ollama model (override with `-m`/`CDMSG_MODEL`; talks to
+  `$OLLAMA_HOST`, default `localhost:11434`), falling back to `claude -p`.
+  Larger models give noticeably better summaries. A failed summary skips
+  that directory and reports `failed-summary` so a rerun retries it;
+  existing `.cdmsg` files are never touched without `-f`.

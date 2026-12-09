@@ -1,6 +1,6 @@
 PREFIX ?= /usr/local
 BINDIR := $(PREFIX)/bin
-TOOLS  := $(wildcard bin/gh-*)
+TOOLS  := $(wildcard bin/*)
 
 .PHONY: install uninstall check
 
