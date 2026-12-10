@@ -44,7 +44,7 @@ Or just add `bin/` to your `PATH`.
 |------|----------------|----------------|
 | `gh-org-prs [ORG]` | list all open PRs in an org, grouped by repo (default org: `The-Holding-Company`; `-D` skips drafts; `-t` forces TSV) | terminal: grouped by repo with URLs; piped or `-t`: `REPO  NUMBER  AUTHOR  TITLE  URL` |
 | `gh-org-repos [ORG]` | list repos in an org | one name per line (`-l`: `NAME  VISIBILITY  PUSHED_AT`) |
-| `cdmsg-gen [PATH]` | create or enrich a `.cdmsg` in each subdirectory, idempotently (`-f` reprocess, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|enriched\|skip-marked\|skip-not-git\|failed-summary` |
+| `cdmsg-gen [PATH]` | create or enrich a `.cdmsg` in each subdirectory, idempotently (`-C DIR` flag form of PATH, `-f` reprocess, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|enriched\|skip-marked\|skip-not-git\|failed-summary` |
 
 ## Examples
 
@@ -92,6 +92,19 @@ chpwd() { [ -f .cdmsg ] && cat .cdmsg; }
   verbatim, never clobbered. Code summaries come from a bounded sample of
   the repo's own code (file listing, manifests, source heads); the README
   is background only and the model is told not to copy it.
+- `cdmsg-gen` treats repo content as **untrusted data**, not instructions
+  (prompt-injection hardening): the summarizer prompt sandwiches the
+  content between guards, model output is stripped to printable
+  characters before writing (a hostile repo cannot smuggle terminal
+  escape sequences into a `.cdmsg` your `chpwd` hook will `cat`), and the
+  `claude` fallback runs with all acting tools denied
+  (`--disallowedTools` — deny rules override settings allowlists), so
+  injected instructions cannot execute anything. Residual risk: a
+  malicious repo can still steer the *wording* of its own summary when a
+  very small local model (~3–4 GB) is used — in adversarial testing,
+  gemma3 parroted injected claims while gemma4:31b and the claude backend
+  ignored them. Sweeping untrusted clones? Use `-m gemma4:31b` (or
+  larger) or `-b claude`. A repo only ever influences its own `.cdmsg`.
 - `cdmsg-gen` backend `auto` prefers the smallest local generative ollama
   model (override with `-m`/`CDMSG_MODEL`; talks to `$OLLAMA_HOST`,
   default `localhost:11434`), falling back to `claude -p`. Larger models
