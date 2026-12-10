@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # cdmsg-gen — create or enrich a .cdmsg file in each subdirectory of PATH.
 #
-# Usage: cdmsg-gen [-f] [-n] [-b BACKEND] [-m MODEL] [PATH]
+# Usage: cdmsg-gen [-f] [-n] [-b BACKEND] [-m MODEL] [-C DIR] [PATH]
 #   PATH        directory whose immediate subdirectories are processed (default: CWD)
+#   -C DIR      working directory, git-style flag form of PATH (wins over PATH)
 #   -f          force: reprocess even if the invisible processed-marker is present
 #   -n          dry run: report what would be written, write nothing
 #   -b BACKEND  summarizer: auto | ollama | claude   (default: auto)
@@ -16,27 +17,28 @@
 # skip it — the whole sweep is idempotent and never clobbers content.
 set -euo pipefail
 
-usage() { sed -n '2,16{s/^# \{0,1\}//p;}' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,17{s/^# \{0,1\}//p;}' "$0"; exit "${1:-0}"; }
 log()   { printf '%s\n' "$*" >&2; }
 
 # processed-marker: U+00A0 no-break space on its own trailing line — invisible
 # when the file is cat'ed, greppable for idempotency
 MARK=$'\xc2\xa0'
 
-force=0 dryrun=0 backend=auto model="${CDMSG_MODEL:-}"
-while getopts ":fnb:m:h" opt; do
+force=0 dryrun=0 backend=auto model="${CDMSG_MODEL:-}" rootflag=""
+while getopts ":fnb:m:C:h" opt; do
   case "$opt" in
     f) force=1 ;;
     n) dryrun=1 ;;
     b) backend="$OPTARG" ;;
     m) model="$OPTARG" ;;
+    C) rootflag="$OPTARG" ;;
     h) usage ;;
     *) usage 64 >&2 ;;
   esac
 done
 shift $((OPTIND - 1))
 
-root="${1:-$PWD}"
+root="${rootflag:-${1:-$PWD}}"
 [ -d "$root" ] || { log "cdmsg-gen: not a directory: $root"; exit 66; }
 
 # Resolve summarizer backend. "auto" prefers a local ollama model, then the

@@ -44,7 +44,7 @@ Or just add `bin/` to your `PATH`.
 |------|----------------|----------------|
 | `gh-org-prs [ORG]` | list all open PRs in an org, grouped by repo (default org: `The-Holding-Company`; `-D` skips drafts; `-t` forces TSV) | terminal: grouped by repo with URLs; piped or `-t`: `REPO  NUMBER  AUTHOR  TITLE  URL` |
 | `gh-org-repos [ORG]` | list repos in an org | one name per line (`-l`: `NAME  VISIBILITY  PUSHED_AT`) |
-| `cdmsg-gen [PATH]` | create or enrich a `.cdmsg` in each subdirectory, idempotently (`-f` reprocess, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|enriched\|skip-marked\|skip-not-git\|failed-summary` |
+| `cdmsg-gen [PATH]` | create or enrich a `.cdmsg` in each subdirectory, idempotently (`-C DIR` flag form of PATH, `-f` reprocess, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|enriched\|skip-marked\|skip-not-git\|failed-summary` |
 
 ## Examples
 
