@@ -44,7 +44,7 @@ Or just add `bin/` to your `PATH`.
 |------|----------------|----------------|
 | `gh-org-prs [ORG]` | list all open PRs in an org, grouped by repo (default org: `The-Holding-Company`; `-D` skips drafts; `-t` forces TSV) | terminal: grouped by repo with URLs; piped or `-t`: `REPO  NUMBER  AUTHOR  TITLE  URL` |
 | `gh-org-repos [ORG]` | list repos in an org | one name per line (`-l`: `NAME  VISIBILITY  PUSHED_AT`) |
-| `cdmsg-gen [PATH]` | drop a `.cdmsg` (git remote URL + LLM-written two-sentence description of the code) into each subdirectory that lacks one (`-f` regenerate, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|skip-exists\|skip-not-git\|failed-summary` |
+| `cdmsg-gen [PATH]` | create or enrich a `.cdmsg` in each subdirectory, idempotently (`-f` reprocess, `-n` dry run, `-b ollama\|claude`, `-m MODEL`) | `DIR  created\|enriched\|skip-marked\|skip-not-git\|failed-summary` |
 
 ## Examples
 
@@ -82,13 +82,19 @@ chpwd() { [ -f .cdmsg ] && cat .cdmsg; }
 - `gh-org-prs` uses a single paginated GraphQL query (one round-trip per 100
   repos) rather than per-repo REST calls, so it stays fast on large orgs.
 - Caps at 100 open PRs per repo; a repo exceeding that prints its first 100.
-- `cdmsg-gen` writes `.cdmsg` as: blank line, git remote URL, blank line,
-  one-to-two sentence description. The description is generated from a
-  bounded sample of the repo's own code (file listing, manifests, source
-  heads) — the README is passed only as background and the model is told
-  not to copy it. Backend `auto` prefers the smallest local generative
-  ollama model (override with `-m`/`CDMSG_MODEL`; talks to
-  `$OLLAMA_HOST`, default `localhost:11434`), falling back to `claude -p`.
-  Larger models give noticeably better summaries. A failed summary skips
-  that directory and reports `failed-summary` so a rerun retries it;
-  existing `.cdmsg` files are never touched without `-f`.
+- `cdmsg-gen` marks every file it writes with an invisible trailing
+  U+00A0 line, making the sweep idempotent: marked files are skipped on
+  rerun (`-f` reprocesses them). Where no `.cdmsg` exists (git dirs only)
+  it creates: blank line, git remote URL, blank line, one-to-two sentence
+  code summary. Where an unmarked `.cdmsg` already exists (e.g.
+  hand-written) it enriches instead: a README summary, then a code
+  summary, prepended above the existing content — which is preserved
+  verbatim, never clobbered. Code summaries come from a bounded sample of
+  the repo's own code (file listing, manifests, source heads); the README
+  is background only and the model is told not to copy it.
+- `cdmsg-gen` backend `auto` prefers the smallest local generative ollama
+  model (override with `-m`/`CDMSG_MODEL`; talks to `$OLLAMA_HOST`,
+  default `localhost:11434`), falling back to `claude -p`. Larger models
+  give noticeably better summaries. A failed summary reports
+  `failed-summary` without writing or aborting the sweep, so a rerun
+  retries exactly the directories that failed.
